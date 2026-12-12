@@ -1,19 +1,36 @@
 from django.core.management.base import BaseCommand
-from events.ticketmaster.sync_data import sync_events
+from events.ticketmaster.ticketmaster import run_database_update_checks
 from datetime import datetime, timedelta, timezone
 from events.models import UpdateTracker
+import httpx
+import json
+from django.conf import settings
+from pathlib import Path
+
 
 class Command(BaseCommand):
     def handle(self, *args, **kwargs):
-        now = datetime.now(timezone.utc)
-        start_datetime = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-        end_datetime = (now + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
-        sync_events(event_count=100, city="Berlin", startDateTime=start_datetime, endDateTime=end_datetime)
+        data_path = Path(settings.BASE_DIR) / "events" / "data" / "updates.json"
 
-        UpdateTracker.objects.update_or_create(
-            update_period = timedelta(minutes=10),
-            defaults = {
-                "next_update_datetime" : (now + timedelta(hours = 1))
-            }
-        )
-        
+        with open(data_path, "r") as f:
+            updates = json.load(f)
+
+        now = datetime.now(timezone.utc)
+
+        for update in updates:
+            period = timedelta(minutes = update["update_period"])
+            next_update_datetime = now if update["set_at_init"] else now + timedelta(minutes = update["update_period"]) 
+            upper_bound = timedelta(days = update["upper_bound"]) if update["upper_bound"] else None
+            lower_bound = timedelta(days=update["lower_bound"]) 
+
+
+
+            UpdateTracker.objects.update_or_create(
+                update_period = period,
+                defaults = {
+                    "next_update_datetime": next_update_datetime,
+                    "upper_bound_duration": upper_bound,
+                    "lower_bound_duration": lower_bound,
+                }
+            )
+        run_database_update_checks()

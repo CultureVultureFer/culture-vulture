@@ -1,5 +1,4 @@
 from events.models import Event
-from events.ticketmaster.ticketmaster import fetch_events
 from django.utils.dateparse import parse_datetime
 
 def process_one_event(event):
