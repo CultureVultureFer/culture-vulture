@@ -19,6 +19,19 @@ class CategorySerializer(serializers.ModelSerializer):
         fields = ["id", "category_name"]
 
 
+class EventFilterSerializer(serializers.Serializer):
+    """F-016: validates the query parameters that filter the event list.
+
+    Kept apart from EventDetailSerializer, whose rules are about publishing an event.
+    """
+
+    category_ids = serializers.PrimaryKeyRelatedField(
+        many=True,
+        queryset=Category.objects.all(),
+        required=False,
+    )
+
+
 class EventOrganizerSerializer(serializers.ModelSerializer):
     # allow_null is required, otherwise the key is left out for a user without an organization.
     organization = serializers.CharField(source="organization.name", read_only=True, allow_null=True)

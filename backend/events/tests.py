@@ -2,7 +2,9 @@ from datetime import UTC, datetime, timedelta
 from unittest import mock
 
 import httpx
+from django.db import connection
 from django.test import Client, TestCase
+from django.test.utils import CaptureQueriesContext
 from django.urls import reverse
 from django.utils import timezone
 
@@ -546,3 +548,66 @@ class EventSearchTests(TestCase):
 
         self.assertEqual(response.status_code, 502)
         self.assertEqual(response.json(), {"error": "Ticketmaster API error"})
+
+
+class EventCategoryFilterTests(EventApiTestCase):
+    """F-016: events can be filtered by one or more categories."""
+
+    def setUp(self):
+        super().setUp()
+        # Never call the real Ticketmaster API from tests
+        patcher = mock.patch("events.views.sync_events")
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+        self.sport = Category.objects.get(category_name="sport")
+        self.add_event("Jazz koncert", 1, self.music)
+        self.add_event("Drama", 2, self.theatre)
+        self.add_event("Mjuzikl", 3, self.music, self.theatre)
+        # No category, like events imported from Ticketmaster
+        self.add_event("Uvezeni jazz", 4)
+
+    def add_event(self, name, day, *categories):
+        event = Event.objects.create(event_name=name, start=self.start + timedelta(days=day))
+        event.categories.set(categories)
+
+    def get_event_names(self, **params):
+        response = self.client.get(EVENTS_URL, params)
+        self.assertEqual(response.status_code, 200)
+        return [event["event_name"] for event in response.json()]
+
+    def test_without_filter_returns_all_events(self):
+        self.assertEqual(self.get_event_names(), ["Jazz koncert", "Drama", "Mjuzikl", "Uvezeni jazz"])
+
+    def test_one_category(self):
+        self.assertEqual(self.get_event_names(category_ids=self.music.pk), ["Jazz koncert", "Mjuzikl"])
+
+    def test_several_categories_match_any_without_duplicates(self):
+        self.assertEqual(
+            self.get_event_names(category_ids=[self.music.pk, self.theatre.pk]),
+            ["Jazz koncert", "Drama", "Mjuzikl"],
+        )
+
+    def test_filter_combined_with_search(self):
+        self.assertEqual(
+            self.get_event_names(category_ids=self.music.pk, search="jazz"),
+            ["Jazz koncert"],
+        )
+
+    def test_category_without_events_returns_empty_list(self):
+        self.assertEqual(self.get_event_names(category_ids=self.sport.pk), [])
+
+    def test_invalid_category_returns_400(self):
+        for value in ["999999", "music", ""]:
+            with self.subTest(value=value):
+                response = self.client.get(EVENTS_URL, {"category_ids": value})
+                self.assertEqual(response.status_code, 400)
+                self.assertIn("category_ids", response.json())
+
+    def test_number_of_queries_does_not_grow_with_events(self):
+        with CaptureQueriesContext(connection) as before:
+            self.get_event_names(category_ids=self.music.pk)
+        for day in range(5, 10):
+            self.add_event(f"Koncert {day}", day, self.music)
+        with self.assertNumQueries(len(before)):
+            self.get_event_names(category_ids=self.music.pk)

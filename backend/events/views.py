@@ -11,7 +11,7 @@ from rest_framework.response import Response
 
 from accounts.permissions import IsOrganizer, IsOrganizerOrReadOnly
 from events.models import Category, Event, UpdateTracker
-from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer
+from events.serializers import CategorySerializer, EventDetailSerializer, EventFilterSerializer, EventSerializer
 from events.ticketmaster.sync_data import sync_events
 
 
@@ -85,6 +85,17 @@ class EventListView(ListAPIView):
     filter_backends = [SearchFilter, OrderingFilter]
     search_fields = ["event_name", "organizer__organization__name"]
     ordering = ["start", "event_id"]
+
+    def get_queryset(self):
+        # F-016: ?category_ids=1&category_ids=3 keeps events in at least one of the categories
+        queryset = super().get_queryset().prefetch_related("categories")
+        params = EventFilterSerializer(data=self.request.query_params)
+        params.is_valid(raise_exception=True)
+        categories = params.validated_data.get("category_ids")
+        if categories:
+            # distinct: an event in several selected categories is returned only once
+            queryset = queryset.filter(categories__in=categories).distinct()
+        return queryset
 
     def list(self, request, *args, **kwargs):
         now = timezone.now()
