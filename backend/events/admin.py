@@ -1,8 +1,8 @@
 from django.contrib import admin
 from events.models import Event
-from events.models import Comments
+from events.models import Comment
 
 class EventAdmin(admin.ModelAdmin):
     pass
 
-admin.site.register([Event, Comments])
+admin.site.register([Event, Comment])

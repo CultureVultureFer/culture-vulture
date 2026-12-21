@@ -24,7 +24,7 @@ class Event(models.Model):
 
     categories = models.ManyToManyField(
         Category,
-        through="Event_Categories",
+        through="Event_Categorie",
         related_name="events"
     )
 
@@ -39,7 +39,7 @@ class UpdateTracker(models.Model):
     def __str__(self):
         return f"Next update at {self.next_update_datetime}, period of {self.update_period}"
 
-class Comments(models.Model):
+class Comment(models.Model):
     # CASCADE: deleting an event (F-004) also deletes its comments.
     event = models.ForeignKey(Event, on_delete=models.CASCADE)
     user = models.ForeignKey("accounts.User", on_delete=models.RESTRICT)
@@ -48,7 +48,7 @@ class Comments(models.Model):
     comment_text = models.CharField(max_length=2000, null=True, blank=True)
     def __str__(self):
         return f"Comment by {self.user} on {self.event}"  
-class Event_Categories(models.Model):
+class Event_Categorie(models.Model):
     # CASCADE: with RESTRICT an event that has a category could never be deleted (F-004).
     # The category side stays RESTRICT, so a category in use cannot be deleted.
     event = models.ForeignKey(Event, on_delete=models.CASCADE)
