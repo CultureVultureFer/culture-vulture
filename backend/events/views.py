@@ -1,9 +1,8 @@
-from django.shortcuts import render, get_object_or_404
-from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from django.shortcuts import get_object_or_404
+from rest_framework.permissions import IsAuthenticatedOrReadOnly
 from events import serializers
 import httpx
 
-from django.shortcuts import get_object_or_404
 from rest_framework.filters import SearchFilter, OrderingFilter
 from rest_framework.generics import ListAPIView, ListCreateAPIView
 from rest_framework import status
@@ -113,15 +112,12 @@ class EventListView(ListAPIView):
         return _create_event(request)
 
 class CommentListView(ListCreateAPIView):
-    queryset = Comment.objects.all().order_by("time").filter()
+    queryset = Comment.objects.select_related("user").order_by("time")
     serializer_class = CommentSerializer
     permission_classes = [IsAuthenticatedOrReadOnly]
     def get_queryset(self):
         event = get_object_or_404(Event, pk=self.kwargs['event_id'])
         return super().get_queryset().filter(event=event)
-
-    def list(self, request, *args, **kwargs):
-        return super().list(request, *args, **kwargs)
     
     def perform_create(self, serializer):
         event = get_object_or_404(Event, pk=self.kwargs['event_id'])
