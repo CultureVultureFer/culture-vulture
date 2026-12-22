@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from accounts.models import Organization, Role, User
 
-from .models import Category, Comments, Event, Event_Categories
+from .models import Category, Comment, Event, Event_Categorie
 
 EVENTS_URL = "/api/events/"
 
@@ -382,15 +382,15 @@ class DeleteEventTests(EventApiTestCase):
     def test_owner_deletes_event(self):
         event = self.make_event(self.organizer)
         other_event = self.make_event(self.other_organizer, event_name="Tuđi koncert")
-        Comments.objects.create(event=event, user=self.user, time=timezone.now(), rating=5)
+        Comment.objects.create(event=event, user=self.user, time=timezone.now(), rating=5)
         self.client.force_login(self.organizer)
 
         resp = self.delete(event)
 
         self.assertEqual(resp.status_code, 204)
         self.assertEqual(list(Event.objects.all()), [other_event])
-        self.assertFalse(Comments.objects.exists())
-        self.assertFalse(Event_Categories.objects.filter(event_id=event.pk).exists())
+        self.assertFalse(Comment.objects.exists())
+        self.assertFalse(Event_Categorie.objects.filter(event_id=event.pk).exists())
         # The category itself and the comment author are untouched.
         self.assertTrue(Category.objects.filter(pk=self.music.pk).exists())
         self.assertTrue(User.objects.filter(pk=self.user.pk).exists())
