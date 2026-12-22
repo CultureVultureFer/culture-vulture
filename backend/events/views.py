@@ -1,18 +1,20 @@
-from django.shortcuts import render, get_object_or_404
+from django.shortcuts import get_object_or_404
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
+from events import serializers
 import httpx
 
-from django.shortcuts import get_object_or_404
 from rest_framework.filters import SearchFilter, OrderingFilter
-from rest_framework.generics import ListAPIView
+from rest_framework.generics import DestroyAPIView, ListAPIView, ListCreateAPIView
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from accounts.permissions import IsOrganizer, IsOrganizerOrReadOnly
-from events.models import Category, Event, UpdateTracker
-from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer
+from events.models import Category, Event, UpdateTracker, Comment
+from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer, CommentSerializer
 from events.ticketmaster.sync_data import sync_events
+
 
 
 from datetime import timedelta
@@ -108,3 +110,26 @@ class EventListView(ListAPIView):
 
     def post(self, request, *args, **kwargs):
         return _create_event(request)
+
+class CommentListView(ListCreateAPIView):
+    queryset = Comment.objects.select_related("user").order_by("time")
+    serializer_class = CommentSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
+    def get_queryset(self):
+        event = get_object_or_404(Event, pk=self.kwargs['event_id'])
+        return super().get_queryset().filter(event=event)
+    
+    def perform_create(self, serializer):
+        event = get_object_or_404(Event, pk=self.kwargs['event_id'])
+        serializer.save(user=self.request.user, event=event, time=timezone.now())
+
+class CommentDestroyView(DestroyAPIView):
+    queryset = Comment.objects.all()
+    permission_classes = [IsAuthenticated]
+
+    def destroy(self, request, *args, **kwargs):
+        comment = self.get_object()
+        user_id = request.user.id
+        if user_id != comment.user.id:
+            raise PermissionDenied("You can only delete your own comments.")
+        return super().destroy(request, *args, **kwargs)
