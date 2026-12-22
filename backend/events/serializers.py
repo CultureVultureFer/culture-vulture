@@ -2,15 +2,18 @@ import math
 
 from django.utils import timezone
 from rest_framework import serializers
+from rest_framework.response import Serializer
 
 from accounts.models import User
 from events.models import Category, Event, Comment
 
 
 class CommentSerializer(serializers.ModelSerializer):
+    username = serializers.CharField(source="user.username", read_only=True)
+
     class Meta:
         model = Comment
-        fields = "__all__"
+        fields = ["id", "time", "rating", "comment_text", "username"]
 
 class EventSerializer(serializers.ModelSerializer):
     class Meta:
