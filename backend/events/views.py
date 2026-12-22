@@ -1,10 +1,10 @@
 from django.shortcuts import get_object_or_404
-from rest_framework.permissions import IsAuthenticatedOrReadOnly
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from events import serializers
 import httpx
 
 from rest_framework.filters import SearchFilter, OrderingFilter
-from rest_framework.generics import ListAPIView, ListCreateAPIView
+from rest_framework.generics import DestroyAPIView, ListAPIView, ListCreateAPIView
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied
@@ -122,3 +122,14 @@ class CommentListView(ListCreateAPIView):
     def perform_create(self, serializer):
         event = get_object_or_404(Event, pk=self.kwargs['event_id'])
         serializer.save(user=self.request.user, event=event, time=timezone.now())
+
+class CommentDestroyView(DestroyAPIView):
+    queryset = Comment.objects.all()
+    permission_classes = [IsAuthenticated]
+
+    def destroy(self, request, *args, **kwargs):
+        comment = self.get_object()
+        user_id = request.user.id
+        if user_id != comment.user.id:
+            raise PermissionDenied("You can only delete your own comments.")
+        return super().destroy(request, *args, **kwargs)

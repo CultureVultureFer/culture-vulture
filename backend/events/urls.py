@@ -7,4 +7,5 @@ urlpatterns = [
     path("categories/", views.categories_view, name="categories"),
     path("events/<int:event_id>/", views.event_detail_view, name="event-detail"),
     path("events/<int:event_id>/comments/", views.CommentListView.as_view(), name="comments"),
+    path("comments/<int:pk>/", views.CommentDestroyView.as_view(), name="delete_comment"),
 ]
