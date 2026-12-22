@@ -1,4 +1,5 @@
 from django.shortcuts import render, get_object_or_404
+from events import serializers
 import httpx
 
 from django.shortcuts import get_object_or_404
@@ -10,9 +11,10 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from accounts.permissions import IsOrganizer, IsOrganizerOrReadOnly
-from events.models import Category, Event, UpdateTracker
-from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer
+from events.models import Category, Event, UpdateTracker, Comment
+from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer, CommentSerializer
 from events.ticketmaster.sync_data import sync_events
+
 
 
 from datetime import timedelta
@@ -108,3 +110,13 @@ class EventListView(ListAPIView):
 
     def post(self, request, *args, **kwargs):
         return _create_event(request)
+
+class CommentListView(ListAPIView):
+    queryset = Comment.objects.all().order_by("time").filter()
+    serializer_class = CommentSerializer
+    def get_queryset(self):
+        event_id = self.kwargs['event_id']
+        return super().get_queryset().filter(event=event_id)
+
+    def list(self, request, *args, **kwargs):
+        return super().list(request, *args, **kwargs)

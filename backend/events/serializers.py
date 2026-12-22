@@ -4,8 +4,13 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from accounts.models import User
-from events.models import Category, Event
+from events.models import Category, Event, Comment
 
+
+class CommentSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Comment
+        fields = "__all__"
 
 class EventSerializer(serializers.ModelSerializer):
     class Meta:
