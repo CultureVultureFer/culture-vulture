@@ -1,4 +1,5 @@
 from django.db import models
+from django.core.validators import MinValueValidator, MaxValueValidator
 
 class Category(models.Model):
     category_name = models.CharField(max_length=200)
@@ -44,7 +45,11 @@ class Comment(models.Model):
     event = models.ForeignKey(Event, on_delete=models.CASCADE)
     user = models.ForeignKey("accounts.User", on_delete=models.RESTRICT)
     time = models.DateTimeField()
-    rating = models.IntegerField()
+    rating = models.IntegerField(validators=[
+            MinValueValidator(1),
+            MaxValueValidator(5),
+
+    ])
     comment_text = models.CharField(max_length=2000, null=True, blank=True)
     def __str__(self):
         return f"Comment by {self.user} on {self.event}"  
