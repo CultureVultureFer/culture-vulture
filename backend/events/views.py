@@ -1,10 +1,11 @@
 from django.shortcuts import render, get_object_or_404
+from rest_framework.permissions import IsAuthenticated, IsAuthenticatedOrReadOnly
 from events import serializers
 import httpx
 
 from django.shortcuts import get_object_or_404
 from rest_framework.filters import SearchFilter, OrderingFilter
-from rest_framework.generics import ListAPIView
+from rest_framework.generics import ListAPIView, ListCreateAPIView
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import PermissionDenied
@@ -111,12 +112,17 @@ class EventListView(ListAPIView):
     def post(self, request, *args, **kwargs):
         return _create_event(request)
 
-class CommentListView(ListAPIView):
+class CommentListView(ListCreateAPIView):
     queryset = Comment.objects.all().order_by("time").filter()
     serializer_class = CommentSerializer
+    permission_classes = [IsAuthenticatedOrReadOnly]
     def get_queryset(self):
-        event_id = self.kwargs['event_id']
-        return super().get_queryset().filter(event=event_id)
+        event = get_object_or_404(Event, pk=self.kwargs['event_id'])
+        return super().get_queryset().filter(event=event)
 
     def list(self, request, *args, **kwargs):
         return super().list(request, *args, **kwargs)
+    
+    def perform_create(self, serializer):
+        event = get_object_or_404(Event, pk=self.kwargs['event_id'])
+        serializer.save(user=self.request.user, event=event, time=timezone.now())

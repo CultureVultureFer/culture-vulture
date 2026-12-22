@@ -14,6 +14,7 @@ class CommentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Comment
         fields = ["id", "time", "rating", "comment_text", "username"]
+        read_only_fields = ["time"]
 
 class EventSerializer(serializers.ModelSerializer):
     class Meta:
