@@ -7,6 +7,7 @@ from events.models import Event, UpdateTracker
 from events.ticketmaster.helpers import process_one_event
 from concurrent.futures import ThreadPoolExecutor
 import threading
+from rest_framework.pagination import PageNumberPagination
 
 load_dotenv()
 API_URL = "https://app.ticketmaster.com/discovery/v2/events.json"
@@ -123,3 +124,8 @@ def check_one_update(update):
     except httpx.HTTPError:
         print("Ticketmaster API error")
         return
+
+class EventPagination(PageNumberPagination):
+    page_size = 24
+    page_size_query_param = "page_size"
+    max_page_size = 60
