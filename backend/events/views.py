@@ -1,5 +1,6 @@
 from django.shortcuts import render, get_object_or_404
 import httpx
+import threading
 
 from django.shortcuts import get_object_or_404
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -12,7 +13,7 @@ from rest_framework.response import Response
 from accounts.permissions import IsOrganizer, IsOrganizerOrReadOnly
 from events.models import Category, Event
 from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer
-from events.ticketmaster.ticketmaster import run_database_update_checks
+from events.ticketmaster.ticketmaster import database_update_checks_par
 
 
 def _detailed_events():
@@ -84,7 +85,7 @@ class EventListView(ListAPIView):
     ordering = ["start", "event_id"]
 
     def list(self, request, *args, **kwargs):
-        run_database_update_checks()
+        database_update_checks_par()
         return super().list(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):
