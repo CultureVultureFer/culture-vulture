@@ -13,7 +13,7 @@ from rest_framework.response import Response
 from accounts.permissions import IsOrganizer, IsOrganizerOrReadOnly
 from events.models import Category, Event
 from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer
-from events.ticketmaster.ticketmaster import database_update_checks_par
+from events.ticketmaster.ticketmaster import database_update_checks_par, EventPagination
 
 
 def _detailed_events():
@@ -83,6 +83,8 @@ class EventListView(ListAPIView):
     filter_backends = [SearchFilter, OrderingFilter]
     search_fields = ["event_name", "organizer__organization__name"]
     ordering = ["start", "event_id"]
+
+    pagination_class = EventPagination
 
     def list(self, request, *args, **kwargs):
         database_update_checks_par()
