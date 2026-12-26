@@ -1,5 +1,6 @@
 from django.shortcuts import render, get_object_or_404
 import httpx
+import threading
 
 from django.shortcuts import get_object_or_404
 from rest_framework.filters import SearchFilter, OrderingFilter
@@ -10,13 +11,10 @@ from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 
 from accounts.permissions import IsOrganizer, IsOrganizerOrReadOnly
-from events.models import Category, Event, UpdateTracker
+from events.models import Category, Event
 from events.serializers import CategorySerializer, EventDetailSerializer, EventSerializer
-from events.ticketmaster.sync_data import sync_events
+from events.ticketmaster.ticketmaster import database_update_checks_par, EventPagination
 
-
-from datetime import timedelta
-from django.utils import timezone
 
 def _detailed_events():
     # Loads the organizer, their organization and the categories up front,
@@ -86,24 +84,10 @@ class EventListView(ListAPIView):
     search_fields = ["event_name", "organizer__organization__name"]
     ordering = ["start", "event_id"]
 
-    def list(self, request, *args, **kwargs):
-        now = timezone.now()
-        start_datetime = now.strftime("%Y-%m-%dT%H:%M:%SZ")
-        end_datetime = (now + timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    pagination_class = EventPagination
 
-        update_checks = UpdateTracker.objects.all()
-        for update in update_checks:
-            print(update)
-            if update.next_update_datetime >= timezone.now():
-                try:
-                    sync_events(event_count=100, city="Berlin", startDateTime=start_datetime, endDateTime=end_datetime)
-                except httpx.HTTPError:
-                    return Response(
-                        {"error": "Ticketmaster API error"},
-                        status=status.HTTP_502_BAD_GATEWAY
-                    )
-                update.next_update_datetime = now + update.update_period
-                update.save()
+    def list(self, request, *args, **kwargs):
+        database_update_checks_par()
         return super().list(request, *args, **kwargs)
 
     def post(self, request, *args, **kwargs):

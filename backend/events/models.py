@@ -33,8 +33,8 @@ class Event(models.Model):
 class UpdateTracker(models.Model):
     update_period = models.DurationField(null=True, blank=True)
     next_update_datetime = models.DateTimeField(null=True, blank=True)
-    upper_bound = models.DateTimeField(null=True, blank=True)
-    lower_bound = models.DateTimeField(null=True, blank=True)
+    upper_bound_duration = models.DurationField(null=True, blank=True)
+    lower_bound_duration = models.DurationField(null=True, blank=True)
 
     def __str__(self):
         return f"Next update at {self.next_update_datetime}, period of {self.update_period}"
