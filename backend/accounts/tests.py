@@ -3,9 +3,13 @@ import time
 from unittest import mock
 from urllib.parse import parse_qs, urlparse
 
-from django.test import TestCase, override_settings
+from django.db import IntegrityError
+from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 from joserfc import jwt
 from joserfc.jwk import RSAKey
+
+from events.models import Comment, Event
 
 from .models import Organization, Role, User
 from .oidc import google
@@ -120,6 +124,160 @@ class SessionTests(TestCase):
         self.client.force_login(user)
         self.assertEqual(self.client.post("/api/auth/logout/").status_code, 204)
         self.assertEqual(self.client.get("/api/auth/me/").status_code, 403)
+
+
+class EditProfileTests(TestCase):
+    """F-007: a user can edit their own profile."""
+
+    URL = "/api/auth/me/"
+
+    def setUp(self):
+        super().setUp()
+        self.user = User.objects.create_user(username="Ana Anić", email="ana@gmail.com")
+        self.other = User.objects.create_user(username="Marko Marić", email="marko@gmail.com")
+        self.client.force_login(self.user)
+
+    def patch(self, body, client=None, **kwargs):
+        return (client or self.client).patch(self.URL, body, content_type="application/json", **kwargs)
+
+    def test_user_changes_username(self):
+        resp = self.patch({"username": "  Ana Horvat  "})
+
+        self.assertEqual(resp.status_code, 200)
+        expected = {
+            "id": str(self.user.pk),
+            "username": "Ana Horvat",
+            "email": "ana@gmail.com",
+            "role": "USER",
+            "organization": None,
+        }
+        self.assertEqual(resp.json(), expected)
+        self.assertEqual(self.client.get(self.URL).json(), expected)
+        self.other.refresh_from_db()
+        self.assertEqual(self.other.username, "Marko Marić")
+
+    def test_only_username_can_be_changed(self):
+        organization = Organization.objects.create(name="Klub Močvara")
+        resp = self.patch(
+            {
+                "id": str(self.other.pk),
+                "email": "nova@gmail.com",
+                "role": "ADMIN",
+                "organization": organization.name,
+                "is_staff": True,
+                "is_superuser": True,
+            }
+        )
+
+        self.assertEqual(resp.status_code, 200)
+        before = (self.user.pk, "Ana Anić", "ana@gmail.com", Role.USER, None, False, False)
+        user = User.objects.get(pk=self.user.pk)
+        after = (user.pk, user.username, user.email, user.role.name, user.organization, user.is_staff, user.is_superuser)
+        self.assertEqual(after, before)
+
+    def test_invalid_username(self):
+        for name in ["", "   ", None, "<script>", "x" * 151, "Marko Marić", "MARKO marić"]:
+            with self.subTest(name=name):
+                resp = self.patch({"username": name})
+                self.assertEqual(resp.status_code, 400)
+                self.assertEqual(list(resp.json()), ["username"])
+        self.user.refresh_from_db()
+        self.assertEqual(self.user.username, "Ana Anić")
+
+    def test_taken_username_message(self):
+        for name in ["Marko Marić", "marko marić"]:
+            self.assertEqual(self.patch({"username": name}).json(), {"username": ["This name is already taken."]})
+
+    def test_username_taken_during_save(self):
+        with mock.patch.object(User, "save", side_effect=IntegrityError):
+            resp = self.patch({"username": "Ana Horvat"})
+        self.assertEqual(resp.status_code, 400)
+        self.assertEqual(resp.json(), {"username": ["This name is already taken."]})
+
+    def test_own_username_can_be_kept_or_recased(self):
+        self.assertEqual(self.patch({"username": "Ana Anić"}).status_code, 200)
+        self.assertEqual(self.patch({"username": "ana anić"}).json()["username"], "ana anić")
+
+    def test_anonymous_cannot_edit(self):
+        self.client.logout()
+        self.assertEqual(self.patch({"username": "Haker"}).status_code, 403)
+
+    def test_csrf_token_is_required(self):
+        client = Client(enforce_csrf_checks=True)
+        client.force_login(self.user)
+        self.assertEqual(self.patch({"username": "Ana Horvat"}, client=client).status_code, 403)
+        self.assertEqual(client.delete(self.URL).status_code, 403)
+
+        client.get("/api/auth/csrf/")
+        headers = {"X-CSRFToken": client.cookies["csrftoken"].value}
+        self.assertEqual(self.patch({"username": "Ana Horvat"}, client=client, headers=headers).status_code, 200)
+
+
+@override_settings(FRONTEND_URL=FRONTEND)
+class DeleteProfileTests(FakeGoogleMixin, TestCase):
+    """F-007: after deleting the profile the user cannot log in with that account."""
+
+    URL = "/api/auth/me/"
+
+    def test_deleted_user_is_logged_out_and_cannot_log_in_again(self):
+        self.google_flow()
+        self.assertEqual(self.client.delete(self.URL).status_code, 204)
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+
+        resp, _, _ = self.google_flow()
+        self.assertEqual(resp["Location"], FRONTEND + "/login?auth_error=account_disabled")
+        self.assertEqual(self.client.get(self.URL).status_code, 403)
+        self.assertFalse(User.objects.get().is_active)
+
+    def test_sessions_in_other_browsers_stop_working(self):
+        self.google_flow()
+        other_browser = Client()
+        self.google_flow(client=other_browser)
+        self.assertEqual(other_browser.get(self.URL).status_code, 200)
+
+        self.client.delete(self.URL)
+        self.assertEqual(other_browser.get(self.URL).status_code, 403)
+
+    def test_edited_username_survives_next_login(self):
+        self.google_flow()
+        self.client.patch(self.URL, {"username": "Novi Marko"}, content_type="application/json")
+        self.client.post("/api/auth/logout/")
+        self.google_flow()
+        self.assertEqual(self.client.get(self.URL).json()["username"], "Novi Marko")
+
+    def test_organizer_with_events_and_comments_can_be_deleted(self):
+        organization = Organization.objects.create(name="Klub Močvara")
+        organizer = User.objects.create_user(
+            username="Marko", email="marko@gmail.com", role=Role.get(Role.ORGANIZER), organization=organization
+        )
+        event = Event.objects.create(event_name="Koncert", organizer=organizer)
+        Comment.objects.create(event=event, user=organizer, time=timezone.now(), rating=5)
+        self.client.force_login(organizer)
+
+        self.assertEqual(self.client.delete(self.URL).status_code, 204)
+        # Published content and the shared organization stay.
+        self.assertTrue(Event.objects.filter(pk=event.pk).exists())
+        self.assertTrue(Comment.objects.filter(event=event).exists())
+        self.assertTrue(Organization.objects.filter(pk=organization.pk).exists())
+
+    def test_only_own_profile_is_deleted(self):
+        other = User.objects.create_user(username="Ana", email="ana@gmail.com")
+        self.google_flow()
+        self.client.delete(self.URL)
+        other.refresh_from_db()
+        self.assertTrue(other.is_active)
+
+    def test_admin_cannot_delete_account(self):
+        admin = User.objects.create_superuser(username="Admin", email="admin@example.com", password="Admin-Pass-123")
+        self.client.force_login(admin)
+        resp = self.client.delete(self.URL)
+        self.assertEqual(resp.status_code, 403)
+        self.assertEqual(resp.json(), {"detail": "Admin accounts cannot be deleted here."})
+        admin.refresh_from_db()
+        self.assertTrue(admin.is_active)
+
+    def test_anonymous_cannot_delete(self):
+        self.assertEqual(self.client.delete(self.URL).status_code, 403)
 
 
 class OrganizationRegisterTests(TestCase):

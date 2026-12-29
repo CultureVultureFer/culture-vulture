@@ -3,16 +3,18 @@ from urllib.parse import urlencode
 from authlib.integrations.base_client import OAuthError
 from django.conf import settings
 from django.contrib.auth import login, logout
+from django.db import IntegrityError, transaction
 from django.http import HttpResponseRedirect
 from django.urls import reverse
 from django.views.decorators.csrf import ensure_csrf_cookie
 from rest_framework import status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from .oidc import google
-from .serializers import OrganizationRegisterSerializer, UserSerializer
+from .serializers import USERNAME_TAKEN, OrganizationRegisterSerializer, UserSerializer
 from .services import GoogleLoginError, login_with_google, register_organizer_with_google
 
 MODEL_BACKEND = "django.contrib.auth.backends.ModelBackend"
@@ -111,10 +113,44 @@ def _organization_register_name(request):
     return Response({"redirect": reverse("accounts:organization-register")})
 
 
-@api_view(["GET"])
+@api_view(["GET", "PATCH", "DELETE"])
 @permission_classes([IsAuthenticated])
 def me_view(request):
+    # F-007: the profile is always the logged-in user, so there is no id in the URL
+    # and nobody can reach someone else's profile from here.
+    if request.method == "PATCH":
+        return _update_profile(request)
+    if request.method == "DELETE":
+        return _delete_profile(request)
     return Response(UserSerializer(request.user).data)
+
+
+def _update_profile(request):
+    serializer = UserSerializer(request.user, data=request.data, partial=True)
+    serializer.is_valid(raise_exception=True)
+    try:
+        with transaction.atomic():
+            serializer.save()
+    except IntegrityError:
+        # Someone took the same name between the check and the save.
+        return Response({"username": [USERNAME_TAKEN]}, status=status.HTTP_400_BAD_REQUEST)
+    return Response(serializer.data)
+
+
+def _delete_profile(request):
+    user = request.user
+    # Admins sign in with a password and are created from the command line. Deleting the
+    # last one here would lock everyone out of /admin, so it is not allowed.
+    if user.is_app_admin:
+        raise PermissionDenied("Admin accounts cannot be deleted here.")
+
+    # Soft delete. Really deleting the row is not possible while the user has events or
+    # comments (RESTRICT), and it would let the same Google account register again.
+    # An inactive account cannot log in, and its sessions in other browsers stop working too.
+    user.is_active = False
+    user.save(update_fields=["is_active"])
+    logout(request)
+    return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 @api_view(["POST"])
