@@ -2,6 +2,7 @@ import os
 import httpx
 from dotenv import load_dotenv
 from datetime import timedelta
+from django.db import connection
 from django.utils import timezone
 from events.models import Event, UpdateTracker
 from events.ticketmaster.helpers import process_one_event
@@ -80,18 +81,25 @@ def run_database_update_checks():
             check_one_update(update)
             return
 
+def _run_checks_worker():
+    try:
+        run_database_update_checks()
+    finally:
+        connection.close()
+        check_lock.release()
+
+
 def database_update_checks_par():
     if check_lock.acquire(blocking=False):
         try:
             thread = threading.Thread(
-                run_database_update_checks(),
+                target=_run_checks_worker,
                 daemon=False
             )
             thread.start()
-        except httpx.HTTPError as e:
-            print(f"Threading error: {e}")
-        finally:
+        except Exception:
             check_lock.release()
+            raise
 
 
 def check_one_update(update):
@@ -128,4 +136,3 @@ def check_one_update(update):
 class EventPagination(PageNumberPagination):
     page_size = 24
     page_size_query_param = "page_size"
-    max_page_size = 60
