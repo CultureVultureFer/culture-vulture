@@ -35,7 +35,7 @@ def fetch_events(size: int, city: str, startDateTime:str, endDateTime:str, page:
 
     data = res.json()
     events = data.get("_embedded", {}).get("events", [])
-    total_pages = int(data.get("page", {}).get("totalPages"))
+    total_pages = int(data.get("page", {}).get("totalPages") or 0)
     return events, total_pages
 
 def update_or_add_tm_events(startDateTime, endDateTime, page: int, event_count:int = MAX_PAGE_SIZE, city: str = ""):
@@ -114,7 +114,7 @@ def check_one_update(update):
     try:
         report = update_or_add_tm_events(startDateTime=start_datetime_search, endDateTime=end_datetime_search, page=0)
         total_pages = report["totalPages"]
-        if total_pages == 1:
+        if total_pages <= 1:
             update.next_update_datetime = now + update.update_period
             update.save()
             return
