@@ -12,9 +12,9 @@ function HomePage() {
     useInfiniteQuery({
       queryKey: ["events", { search }],
       queryFn: getEvents,
-      initialPageParam: 0,
+      initialPageParam: 1,
       getNextPageParam: (lastPage, allPages, lastPageParam) => {
-        if (lastPage.length === 0) {
+        if (!lastPage?.data?.next) {
           return undefined;
         }
 

@@ -24,13 +24,13 @@ export function deleteEvent(id) {
   return axios.delete(`${BACKEND_URL}/events/${id}/`);
 }
 
-export async function getEvents({ queryKey }) {
-  if (queryKey.length < 1) return;
-
-  const searchString = queryKey[1].search;
-
+export async function getEvents({ queryKey, pageParam = 1 }) {
+  const searchString = queryKey[1]?.search ?? "";
+  const params = { page: pageParam };
   const trimmed = searchString.trim();
-  return axios.get(`${BACKEND_URL}/events/`, {
-    params: trimmed ? { search: trimmed } : {},
-  });
+  if (trimmed) {
+    params.search = trimmed;
+  }
+
+  return axios.get(`${BACKEND_URL}/events/`, { params });
 }
