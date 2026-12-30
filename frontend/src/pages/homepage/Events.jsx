@@ -1,6 +1,7 @@
 import { useNavigate } from "react-router";
 import "./Events.css";
 import InfiniteScroll from "react-infinite-scroll-component";
+import { Spinner } from "@material-tailwind/react";
 
 export function getEventsFromPages(pages) {
   const events = pages?.reduce(
@@ -9,6 +10,12 @@ export function getEventsFromPages(pages) {
   );
   return events ?? [];
 }
+
+const LoadingSpinner = () => (
+  <div className="flex w-full justify-center col-span-3">
+    <Spinner className="h-13 w-13"></Spinner>
+  </div>
+);
 
 function Events({
   isError,
@@ -22,7 +29,7 @@ function Events({
   const events = getEventsFromPages(data?.pages); // Could take a bit of time? Whole data chanes so on big numebrs could take a bit of time?
 
   if (isLoading) {
-    return <p>Loading...</p>;
+    return <LoadingSpinner />;
   }
   if (isError) {
     const message = error.response?.data?.error ?? error.message;
@@ -34,7 +41,8 @@ function Events({
       next={fetchNextPage}
       hasMore={hasNextPage}
       isLoading={isLoading}
-      loader={<p>Loading...</p>}
+      loader={<LoadingSpinner />}
+
       scrollableTarget="scrollableDiv"
       className="evdiv1"
     >
