@@ -20,7 +20,7 @@ class Command(BaseCommand):
         for update in updates:
             period = timedelta(minutes = update["update_period"])
             next_update_datetime = now if update["set_at_init"] else now + timedelta(minutes = update["update_period"]) 
-            upper_bound = timedelta(days = update["upper_bound"]) if update["upper_bound"] else None
+            upper_bound = timedelta(days = update["upper_bound"]) if update["upper_bound"] is not None else None
             lower_bound = timedelta(days=update["lower_bound"]) 
 
 

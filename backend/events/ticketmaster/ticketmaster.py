@@ -1,7 +1,7 @@
+import traceback
 import os
 import httpx
 from dotenv import load_dotenv
-from datetime import timedelta
 from django.db import connection
 from django.utils import timezone
 from events.models import Event, UpdateTracker
@@ -77,7 +77,7 @@ def run_database_update_checks():
     update_checks = UpdateTracker.objects.all().order_by("update_period")
 
     for update in update_checks:
-        if update.next_update_datetime < now:
+        if update.next_update_datetime <= now:
             check_one_update(update)
             return
 
@@ -129,8 +129,9 @@ def check_one_update(update):
         update.next_update_datetime = now + update.update_period
         update.save()
 
-    except httpx.HTTPError:
-        print("Ticketmaster API error")
+    except Exception as e:
+        print(e)
+        traceback.print_exc()
         return
 
 class EventPagination(PageNumberPagination):
