@@ -3,12 +3,18 @@ import "./Events.css";
 import InfiniteScroll from "react-infinite-scroll-component";
 import { Spinner } from "@material-tailwind/react";
 
-export function getEventsFromPages(pages) {
-  const events = pages?.reduce(
-    (prev, page) => prev.concat(page.data.results),
-    [],
-  );
-  return events ?? [];
+function getEventsFromPages(pages) {
+  if (!pages) return [];
+  const seen = new Set();
+  return pages.reduce((acc, page) => {
+    for (const event of page?.data?.results ?? []) {
+      if (!seen.has(event.event_id)) {
+        seen.add(event.event_id);
+        acc.push(event);
+      }
+    }
+    return acc;
+  }, []);
 }
 
 const LoadingSpinner = () => (
@@ -40,13 +46,10 @@ function Events({
       dataLength={events.length}
       next={fetchNextPage}
       hasMore={hasNextPage}
-      isLoading={isLoading}
       loader={<LoadingSpinner />}
-
-      scrollableTarget="scrollableDiv"
       className="evdiv1"
     >
-      {getEventsFromPages(data?.pages).map((event) => {
+      {events.map((event) => {
         return (
           <div className="evdiv2" key={event.event_id}>
             <h2>{event.event_name}</h2>
