@@ -24,7 +24,11 @@ export function deleteEvent(id) {
   return axios.delete(`${BACKEND_URL}/events/${id}/`);
 }
 
-export async function getEvents(searchString = "") {
+export async function getEvents({ queryKey }) {
+  if (queryKey.length < 1) return;
+
+  const searchString = queryKey[1].search;
+
   const trimmed = searchString.trim();
   return axios.get(`${BACKEND_URL}/events/`, {
     params: trimmed ? { search: trimmed } : {},

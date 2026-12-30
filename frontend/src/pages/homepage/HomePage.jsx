@@ -2,28 +2,40 @@ import Header from "../../components/Header.jsx";
 import Footer from "../../components/Footer.jsx";
 import Filters from "./Filters";
 import Events from "./Events";
-import { useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery } from "@tanstack/react-query";
 import { getEvents } from "../../api/events.js";
 import { useState } from "react";
 
 function HomePage() {
   const [search, setSearch] = useState("");
-  const { data, isLoading, isError, error } = useQuery({
-    queryKey: ["events", search],
-    queryFn: () => getEvents(search),
-  });
+  const { fetchNextPage, hasNextPage, data, isLoading, isError, error } =
+    useInfiniteQuery({
+      queryKey: ["events", { search }],
+      queryFn: getEvents,
+      initialPageParam: 0,
+      getNextPageParam: (lastPage, allPages, lastPageParam) => {
+        if (lastPage.length === 0) {
+          return undefined;
+        }
+
+        return lastPageParam + 1;
+      },
+    });
 
   return (
     <div className="flex flex-col min-h-screen">
       <Header onSearch={setSearch}></Header>
 
-      <main className="flex-grow">
+      <main className="grow">
         <Filters></Filters>
+
         <Events
           data={data}
           error={error}
           isError={isError}
           isLoading={isLoading}
+          fetchNextPage={fetchNextPage}
+          hasNextPage={hasNextPage}
         ></Events>
       </main>
 
